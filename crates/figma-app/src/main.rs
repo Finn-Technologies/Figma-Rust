@@ -274,13 +274,55 @@ struct FigmaTab {
 
 fn configure_webkit_performance(webview: &WebView) {
     let wk = webview.webview();
-    // Lock WebKit page zoom to 1.0 so 2-finger trackpad pinch never zooms Figma's outer UI
+    // Lock WebKit page zoom to 1.0 so Ctrl+/- or gestures never zoom Figma's outer UI
     wk.set_zoom_level(1.0);
     wk.connect_zoom_level_notify(|w| {
         if (w.zoom_level() - 1.0).abs() > 0.001 {
             w.set_zoom_level(1.0);
         }
     });
+
+    // Intercept GDK_TOUCHPAD_PINCH at the GTK3 layer BEFORE WebKitGTK's compositor
+    // scales the visual viewport (which zooms/moves Figma's sidebars & toolbars).
+    // Forward the pinch delta directly to Figma's WebGL canvas as a ctrl+wheel zoom!
+    let last_pinch_scale = std::rc::Rc::new(std::cell::Cell::new(1.0_f64));
+    let scale_cell = last_pinch_scale.clone();
+    wk.connect_event(move |widget, ev| {
+        if ev.event_type() == gtk::gdk::EventType::TouchpadPinch {
+            if let Some(pinch) = ev.downcast_ref::<gtk::gdk::EventTouchpadPinch>() {
+                let phase = pinch.as_ref().phase;
+                let scale = pinch.scale();
+                let (x, y) = pinch.position();
+                if phase == 0 {
+                    // GDK_TOUCHPAD_GESTURE_PHASE_BEGIN
+                    scale_cell.set(if scale > 0.0 { scale } else { 1.0 });
+                } else if phase == 1 && scale > 0.0 {
+                    // GDK_TOUCHPAD_GESTURE_PHASE_UPDATE
+                    let prev = scale_cell.get();
+                    scale_cell.set(scale);
+                    if prev > 0.0 {
+                        let ratio = scale / prev;
+                        if (ratio - 1.0).abs() > 0.0005 {
+                            let delta_y = -ratio.ln() * 260.0;
+                            let js = format!(
+                                "(function(){{var t=document.elementFromPoint({x},{y})||document.querySelector('canvas');if(t)t.dispatchEvent(new WheelEvent('wheel',{{bubbles:true,cancelable:true,ctrlKey:true,clientX:{x},clientY:{y},deltaY:{dy},deltaMode:0}}));}})();",
+                                x = x,
+                                y = y,
+                                dy = delta_y
+                            );
+                            widget.evaluate_javascript(&js, None, None, None::<&webkit2gtk::gio::Cancellable>, |_| {});
+                        }
+                    }
+                } else {
+                    // END / CANCEL
+                    scale_cell.set(1.0);
+                }
+            }
+            return gtk::glib::Propagation::Stop;
+        }
+        gtk::glib::Propagation::Proceed
+    });
+
     if let Some(settings) = WebViewExt::settings(&wk) {
         settings.set_enable_webgl(true);
         settings.set_enable_smooth_scrolling(true);

@@ -1,8 +1,7 @@
 {
   "name": "entry",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Figma — FinnOS entry HAP module",
-  "main": "",
   "author": "Finn Technologies",
   "license": "MIT",
   "dependencies": {

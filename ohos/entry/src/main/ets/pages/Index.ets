@@ -2,6 +2,7 @@ import { webview } from '@kit.ArkWeb';
 import { common } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 import { pasteboard } from '@kit.BasicServicesKit';
+import { KeyCode } from '@kit.InputKit';
 import figmaOhos from 'libfigma_ohos.so';
 
 const FIGMA_HOME_URL = 'https://www.figma.com/files/recents-and-sharing';
@@ -187,9 +188,12 @@ class ArkWebHostBridge {
 struct Index {
   @State tabs: FigmaTabModel[] = [];
   @State activeIndex: number = 0;
+  @State hoveredTab: number = -1;
+  @State closeHovered: boolean = false;
   @State mcpWriteTools: boolean = true;
   @State allowDuplicateTabs: boolean = false;
   @State fontCount: number = 0;
+  @StorageLink('isMaximized') isMaximized: boolean = false;
   @StorageLink('pendingDeepLink') @Watch('onDeepLinkChanged') pendingDeepLink: string = '';
 
   private nextTabId: number = 1;
@@ -298,8 +302,7 @@ struct Index {
     if (index <= 0 || index >= this.tabs.length) {
       return;
     }
-    const next = this.tabs.filter((_, i) => i !== index);
-    this.tabs = next;
+    this.tabs = this.tabs.filter((_, i) => i !== index);
     if (this.activeIndex >= this.tabs.length) {
       this.activeIndex = this.tabs.length - 1;
     }
@@ -330,6 +333,13 @@ struct Index {
     pasteboard.getSystemPasteboard().setData(data).catch(() => {});
   }
 
+  private startWindowDrag(): void {
+    const win = AppStorage.get<window.Window>('mainWindow');
+    if (win) {
+      win.startMoving().catch(() => {});
+    }
+  }
+
   private minimizeWindow(): void {
     const win = AppStorage.get<window.Window>('mainWindow');
     if (win) {
@@ -339,10 +349,13 @@ struct Index {
 
   private toggleMaximizeWindow(): void {
     const win = AppStorage.get<window.Window>('mainWindow');
-    if (win) {
-      win.maximize().catch(() => {
-        win.recover().catch(() => {});
-      });
+    if (!win) {
+      return;
+    }
+    if (this.isMaximized) {
+      win.recover().catch(() => {});
+    } else {
+      win.maximize().catch(() => {});
     }
   }
 
@@ -350,6 +363,36 @@ struct Index {
     const ctx = AppStorage.get<common.UIAbilityContext>('abilityContext');
     if (ctx) {
       ctx.terminateSelf().catch(() => {});
+    }
+  }
+
+  private handlePcShortcut(event: KeyEvent): void {
+    if (event.type !== KeyType.Down) {
+      return;
+    }
+    const ctrl = event.getModifierKeyState ? event.getModifierKeyState(['Ctrl']) : false;
+    if (!ctrl) {
+      return;
+    }
+    const shift = event.getModifierKeyState ? event.getModifierKeyState(['Shift']) : false;
+    if (event.keyCode === KeyCode.KEYCODE_T) {
+      this.openUrlInTab(FIGMA_HOME_URL);
+    } else if (event.keyCode === KeyCode.KEYCODE_W) {
+      this.closeTab(this.activeIndex);
+    } else if (event.keyCode === KeyCode.KEYCODE_R) {
+      const active = this.tabs[this.activeIndex];
+      if (active) active.controller.refresh();
+    } else if (event.keyCode === KeyCode.KEYCODE_TAB && this.tabs.length > 1) {
+      this.activeIndex = shift
+        ? (this.activeIndex === 0 ? this.tabs.length - 1 : this.activeIndex - 1)
+        : (this.activeIndex + 1) % this.tabs.length;
+      this.syncActiveTabToRust();
+    } else if (event.keyCode >= KeyCode.KEYCODE_1 && event.keyCode <= KeyCode.KEYCODE_9) {
+      const idx = event.keyCode - KeyCode.KEYCODE_1;
+      if (idx < this.tabs.length) {
+        this.activeIndex = idx;
+        this.syncActiveTabToRust();
+      }
     }
   }
 
@@ -364,7 +407,7 @@ struct Index {
         const active = this.tabs[this.activeIndex];
         if (active && active.controller.accessForward()) active.controller.forward();
       })
-      MenuItem({ content: 'Reload Tab' }).onClick(() => {
+      MenuItem({ content: 'Reload Tab (Ctrl+R)' }).onClick(() => {
         const active = this.tabs[this.activeIndex];
         if (active) active.controller.refresh();
       })
@@ -390,7 +433,7 @@ struct Index {
 
   build() {
     Column() {
-      // Integrated 38vp official Figma-style top bar
+      // OpenHarmony PC (2in1) integrated 38vp official Figma-style top bar
       Row() {
         // Pinned Home tab
         Button('⌂')
@@ -406,56 +449,73 @@ struct Index {
             this.syncActiveTabToRust();
           })
 
-        // File tabs (1..N)
-        Scroll() {
-          Row() {
-            ForEach(this.tabs, (tab: FigmaTabModel, idx: number) => {
-              if (idx > 0) {
-                Row() {
-                  Text(tab.title)
-                    .fontSize(12)
-                    .fontColor(this.activeIndex === idx ? '#FFFFFF' : '#9E9E9E')
-                    .maxLines(1)
-                    .textOverflow({ overflow: TextOverflow.Ellipsis })
-                    .layoutWeight(1)
+        // File tabs (1..N) + new tab button
+        Row() {
+          ForEach(this.tabs, (tab: FigmaTabModel, idx: number) => {
+            if (idx > 0) {
+              Row() {
+                Text(tab.title)
+                  .fontSize(12)
+                  .fontColor(this.activeIndex === idx ? '#FFFFFF' : '#9E9E9E')
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .layoutWeight(1)
 
-                  Button('×')
-                    .type(ButtonType.Normal)
-                    .width(20)
-                    .height(20)
-                    .fontSize(13)
-                    .fontColor('#9E9E9E')
-                    .backgroundColor(Color.Transparent)
-                    .onClick(() => this.closeTab(idx))
-                }
-                .width(176)
-                .height(38)
-                .padding({ left: 12, right: 6 })
-                .backgroundColor(this.activeIndex === idx ? '#2C2C2C' : '#1E1E1E')
-                .border({ width: { right: 1 }, color: '#2C2C2C' })
-                .onClick(() => {
-                  this.activeIndex = idx;
-                  this.syncActiveTabToRust();
-                })
+                Button('×')
+                  .type(ButtonType.Normal)
+                  .width(18)
+                  .height(18)
+                  .fontSize(12)
+                  .fontColor('#9E9E9E')
+                  .backgroundColor(Color.Transparent)
+                  .opacity(this.activeIndex === idx || this.hoveredTab === idx ? 0.9 : 0)
+                  .onClick(() => this.closeTab(idx))
               }
-            }, (tab: FigmaTabModel) => tab.id)
-
-            Button('+')
-              .type(ButtonType.Normal)
-              .width(34)
+              .width(184)
               .height(38)
-              .fontSize(15)
-              .fontColor('#9E9E9E')
-              .backgroundColor(Color.Transparent)
-              .onClick(() => this.openUrlInTab(FIGMA_HOME_URL))
-          }
-        }
-        .scrollable(ScrollDirection.Horizontal)
-        .scrollBar(BarState.Off)
-        .layoutWeight(1)
-        .height(38)
+              .padding({ left: 12, right: 6 })
+              .backgroundColor(
+                this.activeIndex === idx
+                  ? '#2C2C2C'
+                  : (this.hoveredTab === idx ? '#262626' : '#1E1E1E'),
+              )
+              .border({ width: { right: 1 }, color: '#2C2C2C' })
+              .onHover((isHover: boolean) => {
+                this.hoveredTab = isHover ? idx : -1;
+              })
+              .onClick(() => {
+                this.activeIndex = idx;
+                this.syncActiveTabToRust();
+              })
+            }
+          }, (tab: FigmaTabModel) => tab.id)
 
-        // Overflow menu + integrated window controls
+          Button('+')
+            .type(ButtonType.Normal)
+            .width(34)
+            .height(38)
+            .fontSize(15)
+            .fontColor('#9E9E9E')
+            .backgroundColor(Color.Transparent)
+            .onClick(() => this.openUrlInTab(FIGMA_HOME_URL))
+        }
+
+        // Draggable empty titlebar spacer (drag to move window, double-click to maximize/restore)
+        Blank()
+          .layoutWeight(1)
+          .height(38)
+          .onTouch((e: TouchEvent) => {
+            if (e.type === TouchType.Down) {
+              this.startWindowDrag();
+            }
+          })
+          .gesture(
+            TapGesture({ count: 2 }).onAction(() => {
+              this.toggleMaximizeWindow();
+            }),
+          )
+
+        // Overflow menu + integrated PC window controls
         Row() {
           Button('⋯')
             .type(ButtonType.Normal)
@@ -468,29 +528,32 @@ struct Index {
 
           Button('—')
             .type(ButtonType.Normal)
-            .width(42)
+            .width(44)
             .height(38)
-            .fontSize(12)
+            .fontSize(11)
             .fontColor('#B3B3B3')
             .backgroundColor(Color.Transparent)
             .onClick(() => this.minimizeWindow())
 
-          Button('□')
+          Button(this.isMaximized ? '❐' : '□')
             .type(ButtonType.Normal)
-            .width(42)
+            .width(44)
             .height(38)
-            .fontSize(12)
+            .fontSize(11)
             .fontColor('#B3B3B3')
             .backgroundColor(Color.Transparent)
             .onClick(() => this.toggleMaximizeWindow())
 
           Button('×')
             .type(ButtonType.Normal)
-            .width(42)
+            .width(44)
             .height(38)
             .fontSize(15)
-            .fontColor('#B3B3B3')
-            .backgroundColor(Color.Transparent)
+            .fontColor(this.closeHovered ? '#FFFFFF' : '#B3B3B3')
+            .backgroundColor(this.closeHovered ? '#E81123' : Color.Transparent)
+            .onHover((isHover: boolean) => {
+              this.closeHovered = isHover;
+            })
             .onClick(() => this.closeWindow())
         }
       }
@@ -574,5 +637,8 @@ struct Index {
     .width('100%')
     .height('100%')
     .backgroundColor('#1E1E1E')
+    .onKeyEvent((event: KeyEvent) => {
+      this.handlePcShortcut(event);
+    })
   }
 }

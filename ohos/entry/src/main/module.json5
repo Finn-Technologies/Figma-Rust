@@ -5,8 +5,6 @@
     "description": "$string:module_desc",
     "mainElement": "EntryAbility",
     "deviceTypes": [
-      "default",
-      "tablet",
       "2in1"
     ],
     "deliveryWithInstall": true,
@@ -31,6 +29,13 @@
         "startWindowBackground": "$color:start_window_background",
         "exported": true,
         "launchType": "singleton",
+        "supportWindowMode": [
+          "floating",
+          "fullscreen",
+          "split"
+        ],
+        "minWindowWidth": 800,
+        "minWindowHeight": 600,
         "skills": [
           {
             "entities": [

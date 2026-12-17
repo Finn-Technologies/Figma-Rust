@@ -11,6 +11,7 @@ export default class EntryAbility extends UIAbility {
 
   onCreate(want: Want, _launchParam: AbilityConstant.LaunchParam): void {
     AppStorage.setOrCreate('abilityContext', this.context);
+    AppStorage.setOrCreate('isMaximized', false);
     this.handleIncomingWant(want);
   }
 
@@ -34,12 +35,23 @@ export default class EntryAbility extends UIAbility {
     windowStage.getMainWindow().then((win: window.Window) => {
       this.mainWindow = win;
       AppStorage.setOrCreate('mainWindow', win);
-      // Integrate top tab bar into window chrome on PC / 2in1 OpenHarmony 6.1+ devices
+
+      // OpenHarmony PC (2in1) native desktop chrome:
+      // Hide separate OS titlebar and reserve 38vp for our integrated Figma tab bar
       try {
         win.setWindowDecorVisible(false);
+        win.setWindowDecorHeight(38);
         win.setWindowBackgroundColor('#1E1E1E');
-      } catch (_err) {
-        // Non-PC form factors may ignore decor visibility
+        win.resize(1440, 900).catch(() => {});
+        win.on('windowStatusChange', (status: window.WindowStatusType) => {
+          AppStorage.setOrCreate(
+            'isMaximized',
+            status === window.WindowStatusType.MAXIMIZE ||
+              status === window.WindowStatusType.FULL_SCREEN,
+          );
+        });
+      } catch (err) {
+        hilog.warn(DOMAIN, TAG, 'PC window setup warning: %{public}s', JSON.stringify(err));
       }
     }).catch((err: Error) => {
       hilog.warn(DOMAIN, TAG, 'getMainWindow failed: %{public}s', err.message);

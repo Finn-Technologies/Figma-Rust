@@ -4,6 +4,7 @@ members = [
     "crates/figma-fonts",
     "crates/figma-mcp",
     "crates/figma-app",
+    "crates/figma-ohos",
 ]
 
 [workspace.package]

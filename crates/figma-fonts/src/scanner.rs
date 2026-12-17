@@ -12,18 +12,29 @@ pub fn is_font_extension(path: &Path) -> bool {
 }
 
 pub fn default_directories() -> Vec<PathBuf> {
-    let mut dirs_out = Vec::with_capacity(4);
-    if let Some(data_dir) = dirs::data_local_dir() {
-        dirs_out.push(data_dir.join("fonts"));
+    let mut dirs_out = Vec::with_capacity(6);
+    #[cfg(target_env = "ohos")]
+    {
+        dirs_out.push(PathBuf::from("/system/fonts"));
+        dirs_out.push(PathBuf::from("/system/etc/fonts"));
+        dirs_out.push(PathBuf::from("/data/service/el1/public/themes/fonts"));
+        dirs_out.push(PathBuf::from("/data/storage/el2/base/files/fonts"));
     }
-    if let Some(home) = dirs::home_dir() {
-        dirs_out.push(home.join(".fonts"));
+    #[cfg(not(target_env = "ohos"))]
+    {
+        if let Some(data_dir) = dirs::data_local_dir() {
+            dirs_out.push(data_dir.join("fonts"));
+        }
+        if let Some(home) = dirs::home_dir() {
+            dirs_out.push(home.join(".fonts"));
+        }
+        dirs_out.push(PathBuf::from("/usr/local/share/fonts"));
+        dirs_out.push(PathBuf::from("/usr/share/fonts"));
     }
-    dirs_out.push(PathBuf::from("/usr/local/share/fonts"));
-    dirs_out.push(PathBuf::from("/usr/share/fonts"));
     dirs_out
 }
 
+#[cfg(not(target_env = "ohos"))]
 fn try_fc_list() -> Option<Vec<PathBuf>> {
     let output = Command::new("fc-list")
         .args([":", "file"])
@@ -127,6 +138,7 @@ pub fn find_font_files(options: &ScanOptions) -> Vec<PathBuf> {
     if let Some(ref dirs) = options.directories {
         return manual_scan(dirs);
     }
+    #[cfg(not(target_env = "ohos"))]
     if options.use_fc_list {
         if let Some(paths) = try_fc_list() {
             return paths;

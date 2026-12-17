@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Figma Desktop for OpenHarmony (FinnOS)"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Figma Desktop"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Figma"
+    }
+  ]
+}

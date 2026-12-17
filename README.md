@@ -98,15 +98,34 @@ Settings persist automatically in `~/.config/figma-finnos/config.json`, and WebV
 | `FIGMA_BUILTIN_FONT_AGENT_DISABLED=1` | Disable built-in font server on `:44950` |
 | `RUST_LOG` | Logging filter (e.g. `debug`, `info`) |
 
+## OpenHarmony 6.1+ (FinnOS / Stage-Model HAP)
+
+The same Rust `figma-fonts` and `figma-mcp` engines power the **OpenHarmony 6.1+** port:
+
+- **Rust N-API module** (`crates/figma-ohos`): Compiles to `libfigma_ohos.so` (`aarch64-unknown-linux-ohos` / `x86_64-unknown-linux-ohos`), scanning OpenHarmony system & user fonts (`/system/fonts`, `/system/etc/fonts`, `/data/service/el1/public/themes/fonts`) and running the built-in MCP server (`127.0.0.1:3845/mcp`) and local font server (`127.0.0.1:44950`).
+- **ArkTS + ArkWeb Stage-Model HAP** (`ohos/`): Official-style `38vp` integrated top bar with pinned Home tab, multi-tab `ArkWeb` stack, `figma://` URI scheme handler (`module.json5`), default-browser OAuth (`context.openLink`), native local fonts via `registerJavaScriptProxy`, and live MCP `runJavaScript` bridge.
+
+```bash
+# Install the OpenHarmony Rust target
+rustup target add aarch64-unknown-linux-ohos
+
+# Cross-compile libfigma_ohos.so and assemble the HAP (requires OHOS_NDK_HOME or ohrs + hvigorw)
+OHOS_NDK_HOME=/path/to/openharmony-6.1/native make build-ohos
+```
+
 ## Workspace Structure
 
 ```text
 Cargo.toml
 Makefile
 crates/
-  figma-fonts/   # Parallel local font scanner, SFNT/TTC parser, HTTP agent (:44950)
+  figma-fonts/   # Parallel local font scanner (Linux + OpenHarmony), SFNT/TTC parser, HTTP agent (:44950)
   figma-mcp/     # Streamable HTTP & SSE MCP server (:3845) + Figma Plugin API bridge
-  figma-app/     # Borderless GTK3/WebKitGTK desktop shell, integrated tab bar, OAuth, ksni tray
+  figma-app/     # Linux native GTK3/WebKitGTK desktop shell, CSD shadow, integrated tab bar, ksni tray
+  figma-ohos/    # OpenHarmony 6.1+ Rust N-API native backend (libfigma_ohos.so)
+ohos/            # OpenHarmony 6.1+ Stage-Model ArkTS + ArkWeb HAP project
+scripts/
+  build-ohos.sh  # OpenHarmony cross-compilation and HAP assembly script
 ```
 
 ## License

@@ -770,7 +770,7 @@ fn main() {
     let mut next_tab_num: usize = 1;
     let mut tabs: Vec<FigmaTab> = vec![home_tab];
     let mut active_idx: usize = 0;
-    let mut active_menu: Option<gtk::Menu> = None;
+    let mut _active_menu: Option<gtk::Menu> = None;
 
     // If launched with a direct file/deep-link URL, open it in tab 1
     if let Some(url) = initial_url {
@@ -837,7 +837,7 @@ fn main() {
                         gtk::gdk::Gravity::NorthEast,
                         None,
                     );
-                    active_menu = Some(menu);
+                    _active_menu = Some(menu);
                 }
                 UserEvent::ToggleWindowVisibility => {
                     if window.is_visible() {

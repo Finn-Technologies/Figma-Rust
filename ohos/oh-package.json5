@@ -1,0 +1,6 @@
+{
+  "modelVersion": "6.1.0",
+  "description": "Figma — FinnOS native OpenHarmony 6.1+ client powered by Rust",
+  "dependencies": {},
+  "devDependencies": {}
+}

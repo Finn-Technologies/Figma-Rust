@@ -1,0 +1,11 @@
+{
+  "name": "entry",
+  "version": "0.1.0",
+  "description": "Figma — FinnOS entry HAP module",
+  "main": "",
+  "author": "Finn Technologies",
+  "license": "MIT",
+  "dependencies": {
+    "libfigma_ohos.so": "file:./src/main/cpp/types/libfigma_ohos"
+  }
+}

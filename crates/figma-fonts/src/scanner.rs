@@ -12,25 +12,21 @@ pub fn is_font_extension(path: &Path) -> bool {
 }
 
 pub fn default_directories() -> Vec<PathBuf> {
-    let mut dirs_out = Vec::with_capacity(6);
-    #[cfg(target_env = "ohos")]
-    {
-        dirs_out.push(PathBuf::from("/system/fonts"));
-        dirs_out.push(PathBuf::from("/system/etc/fonts"));
-        dirs_out.push(PathBuf::from("/data/service/el1/public/themes/fonts"));
-        dirs_out.push(PathBuf::from("/data/storage/el2/base/files/fonts"));
+    let mut dirs_out = Vec::with_capacity(8);
+    // OpenHarmony / HarmonyOS system & user font directories
+    dirs_out.push(PathBuf::from("/system/fonts"));
+    dirs_out.push(PathBuf::from("/system/etc/fonts"));
+    dirs_out.push(PathBuf::from("/data/service/el1/public/themes/fonts"));
+    dirs_out.push(PathBuf::from("/data/storage/el2/base/files/fonts"));
+    // Standard Linux XDG & system font directories
+    if let Some(data_dir) = dirs::data_local_dir() {
+        dirs_out.push(data_dir.join("fonts"));
     }
-    #[cfg(not(target_env = "ohos"))]
-    {
-        if let Some(data_dir) = dirs::data_local_dir() {
-            dirs_out.push(data_dir.join("fonts"));
-        }
-        if let Some(home) = dirs::home_dir() {
-            dirs_out.push(home.join(".fonts"));
-        }
-        dirs_out.push(PathBuf::from("/usr/local/share/fonts"));
-        dirs_out.push(PathBuf::from("/usr/share/fonts"));
+    if let Some(home) = dirs::home_dir() {
+        dirs_out.push(home.join(".fonts"));
     }
+    dirs_out.push(PathBuf::from("/usr/local/share/fonts"));
+    dirs_out.push(PathBuf::from("/usr/share/fonts"));
     dirs_out
 }
 

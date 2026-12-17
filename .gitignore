@@ -25,6 +25,9 @@ appimagetool-*.AppImage
 # Rust build output
 /target/
 
+# Local OpenHarmony VM images
+/ohos-vm/
+
 # Package manager output
 node_modules/
 npm-debug.log*

@@ -22,6 +22,9 @@ Figma-*.nupkg
 node-v*-linux-*.tar.*
 appimagetool-*.AppImage
 
+# Rust build output
+/target/
+
 # Package manager output
 node_modules/
 npm-debug.log*

@@ -1,35 +1,22 @@
-APPIMAGE := $(wildcard figma-desktop-*.AppImage)
+.PHONY: build run run-debug test check clean install-deps
 
-.PHONY: build build-deb build-rpm build-appimage run run-debug clean url
-
-build: build-appimage
-
-build-deb:
-	./build.sh --build deb --clean no
-
-build-rpm:
-	./build.sh --build rpm --clean no
-
-build-appimage:
-	./build.sh --build appimage --clean no
+build:
+	cargo build --release -p figma-finnos
 
 run:
-ifndef APPIMAGE
-	$(error No AppImage found. Run 'make build' first)
-endif
-	./$(APPIMAGE)
+	cargo run --release -p figma-finnos
 
 run-debug:
-ifndef APPIMAGE
-	$(error No AppImage found. Run 'make build' first)
-endif
-	FIGMA_DEBUG=1 ./$(APPIMAGE)
+	RUST_LOG=debug cargo run -p figma-finnos
+
+test:
+	cargo test -p figma-fonts -p figma-mcp
+
+check:
+	cargo check --workspace
 
 clean:
-	rm -rf build/
-	rm -f figma-desktop-*.AppImage
-	rm -f figma-desktop_*.deb
-	rm -f figma-desktop-*.rpm
+	cargo clean
 
-url:
-	./figma-version-tool.sh
+install-deps:
+	sudo dnf install -y gtk3-devel webkit2gtk4.1-devel libsoup3-devel pkgconf-pkg-config

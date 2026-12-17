@@ -1,0 +1,20 @@
+[package]
+name = "figma-finnos"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+dirs.workspace = true
+figma-fonts = { path = "../figma-fonts" }
+figma-mcp = { path = "../figma-mcp" }
+gtk = "0.18"
+ksni = "0.3"
+serde.workspace = true
+serde_json.workspace = true
+tao = "0.32"
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+webkit2gtk = "2.0"
+wry = { version = "0.50", features = ["devtools", "linux-body"] }

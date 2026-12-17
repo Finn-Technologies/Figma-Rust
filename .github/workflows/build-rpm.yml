@@ -26,14 +26,15 @@ jobs:
 
       - name: Build x86_64 RPM
         run: |
-          mkdir -p /root/rpmbuild/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
-          cp target/release/figma /root/rpmbuild/SOURCES/figma
-          cp packaging/figma.desktop /root/rpmbuild/SOURCES/figma.desktop
-          cp assets/figma-icon.svg /root/rpmbuild/SOURCES/figma.svg
-          cp packaging/figma.spec /root/rpmbuild/SPECS/figma.spec
-          rpmbuild -bb /root/rpmbuild/SPECS/figma.spec
+          TOPDIR="$PWD/rpmbuild"
+          mkdir -p "$TOPDIR"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
+          cp target/release/figma "$TOPDIR/SOURCES/figma"
+          cp packaging/figma.desktop "$TOPDIR/SOURCES/figma.desktop"
+          cp assets/figma-icon.svg "$TOPDIR/SOURCES/figma.svg"
+          cp packaging/figma.spec "$TOPDIR/SPECS/figma.spec"
+          rpmbuild --define "_topdir $TOPDIR" -bb "$TOPDIR/SPECS/figma.spec"
           mkdir -p dist
-          cp /root/rpmbuild/RPMS/x86_64/figma-*.rpm dist/
+          cp "$TOPDIR/RPMS/x86_64"/figma-*.rpm dist/
           ls -lh dist/
 
       - name: Upload x86_64 RPM artifact

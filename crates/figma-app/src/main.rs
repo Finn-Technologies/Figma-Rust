@@ -452,11 +452,11 @@ fn create_figma_tab(
     })
 }
 
-fn show_native_app_menu(
+fn build_native_app_menu(
     proxy: &EventLoopProxy<UserEvent>,
     cfg: &AppConfig,
     font_count: usize,
-) {
+) -> gtk::Menu {
     let menu = gtk::Menu::new();
 
     let add_item = |label: &str, event: UserEvent| {
@@ -523,7 +523,7 @@ fn show_native_app_menu(
     add_item("Developer Tools (F12)", UserEvent::OpenDevTools);
 
     menu.show_all();
-    menu.popup_at_pointer(None);
+    menu
 }
 
 fn sync_shell_ui(
@@ -554,25 +554,37 @@ fn sync_shell_ui(
     let _ = shell_webview.evaluate_script(&js);
 }
 
-fn build_gtk_containers(window: &Window) -> (gtk::Box, gtk::Box, gtk::Stack) {
+fn build_gtk_containers(window: &Window) -> (gtk::Box, gtk::Stack) {
     let gtk_win = window.gtk_window();
+
+    // True GTK3 CSD with a 0px titlebar:
+    // - Zero separate OS titlebar
+    // - Wayland xdg_surface.set_window_geometry() excludes the shadow so split-screen tiling is flush
+    // - Native edge/corner resize and compositor-managed shadow on maximize/tile
+    let empty_titlebar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    empty_titlebar.set_size_request(0, 0);
+    gtk_win.set_titlebar(Some(&empty_titlebar));
+
     let provider = gtk::CssProvider::new();
     let css = r#"
-        window, window.background {
-            background-color: transparent;
-        }
-        .finnos-frame {
-            margin: 14px 18px 22px 18px;
-            border-radius: 10px;
+        window.csd {
             background-color: #1e1e1e;
-            border: 1px solid rgba(255, 255, 255, 0.09);
-            box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34), 0 2px 6px rgba(0, 0, 0, 0.18);
         }
-        .finnos-frame.maximized {
-            margin: 0;
+        window.csd decoration {
+            border-radius: 8px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32), 0 0 0 1px rgba(0, 0, 0, 0.28);
+            margin: 12px;
+        }
+        window.csd.maximized decoration,
+        window.csd.tiled decoration,
+        window.csd.tiled-top decoration,
+        window.csd.tiled-bottom decoration,
+        window.csd.tiled-left decoration,
+        window.csd.tiled-right decoration,
+        window.csd.fullscreen decoration {
             border-radius: 0;
-            border: none;
             box-shadow: none;
+            margin: 0;
         }
     "#;
     let _ = provider.load_from_data(css.as_bytes());
@@ -588,11 +600,6 @@ fn build_gtk_containers(window: &Window) -> (gtk::Box, gtk::Box, gtk::Stack) {
         .default_vbox()
         .expect("tao GTK window must provide default_vbox");
 
-    let frame_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    frame_box.style_context().add_class("finnos-frame");
-    frame_box.set_hexpand(true);
-    frame_box.set_vexpand(true);
-
     let tab_bar_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     tab_bar_box.set_size_request(-1, TAB_BAR_HEIGHT);
     tab_bar_box.set_hexpand(true);
@@ -603,14 +610,12 @@ fn build_gtk_containers(window: &Window) -> (gtk::Box, gtk::Box, gtk::Stack) {
     stack.set_hexpand(true);
     stack.set_vexpand(true);
 
-    frame_box.pack_start(&tab_bar_box, false, true, 0);
-    frame_box.pack_start(&stack, true, true, 0);
-    vbox.pack_start(&frame_box, true, true, 0);
+    vbox.pack_start(&tab_bar_box, false, true, 0);
+    vbox.pack_start(&stack, true, true, 0);
     tab_bar_box.show();
     stack.show();
-    frame_box.show();
 
-    (frame_box, tab_bar_box, stack)
+    (tab_bar_box, stack)
 }
 
 fn main() {
@@ -688,16 +693,16 @@ fn main() {
         }
     });
 
-    // Borderless transparent window so GTK3 CSS renders a soft macOS-style drop shadow
+    // Native GTK3 CSD window (decorations=true + 0px titlebar) gives real Wayland shadows
+    // excluded from split-screen geometry, plus native edge resizing
     let window = WindowBuilder::new()
         .with_title("Figma")
-        .with_decorations(false)
-        .with_transparent(true)
+        .with_decorations(true)
         .with_inner_size(LogicalSize::new(cfg.window_width, cfg.window_height))
         .build(&event_loop)
         .expect("failed to build main window");
 
-    let (frame_box, tab_bar_box, content_stack) = build_gtk_containers(&window);
+    let (tab_bar_box, content_stack) = build_gtk_containers(&window);
 
     let data_dir = dirs::data_local_dir()
         .unwrap_or_else(|| std::path::PathBuf::from("."))
@@ -765,6 +770,7 @@ fn main() {
     let mut next_tab_num: usize = 1;
     let mut tabs: Vec<FigmaTab> = vec![home_tab];
     let mut active_idx: usize = 0;
+    let mut active_menu: Option<gtk::Menu> = None;
 
     // If launched with a direct file/deep-link URL, open it in tab 1
     if let Some(url) = initial_url {
@@ -795,17 +801,6 @@ fn main() {
 
         match event {
             Event::WindowEvent {
-                event: WindowEvent::Resized(_),
-                ..
-            } => {
-                let ctx = frame_box.style_context();
-                if window.is_maximized() {
-                    ctx.add_class("maximized");
-                } else {
-                    ctx.remove_class("maximized");
-                }
-            }
-            Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
@@ -832,17 +827,17 @@ fn main() {
                     window.set_minimized(true);
                 }
                 UserEvent::ToggleMaximizeWindow => {
-                    let next = !window.is_maximized();
-                    window.set_maximized(next);
-                    let ctx = frame_box.style_context();
-                    if next {
-                        ctx.add_class("maximized");
-                    } else {
-                        ctx.remove_class("maximized");
-                    }
+                    window.set_maximized(!window.is_maximized());
                 }
                 UserEvent::ShowAppMenu => {
-                    show_native_app_menu(&proxy, &cfg, font_index.font_count());
+                    let menu = build_native_app_menu(&proxy, &cfg, font_index.font_count());
+                    menu.popup_at_widget(
+                        &tab_bar_box,
+                        gtk::gdk::Gravity::SouthEast,
+                        gtk::gdk::Gravity::NorthEast,
+                        None,
+                    );
+                    active_menu = Some(menu);
                 }
                 UserEvent::ToggleWindowVisibility => {
                     if window.is_visible() {

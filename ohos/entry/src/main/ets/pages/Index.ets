@@ -134,6 +134,28 @@ function buildDesktopInitScript(isHome: boolean): string {
         host.resolveMcpEval(callId, false, (err && err.message) ? err.message : String(err));
       }
     };
+
+    // Route 2-finger pinch gestures to Figma's canvas instead of zooming the full page
+    let lastX = window.innerWidth / 2;
+    let lastY = window.innerHeight / 2;
+    window.addEventListener('pointermove', (e) => { lastX = e.clientX; lastY = e.clientY; }, { passive: true, capture: true });
+    let lastScale = 1;
+    window.addEventListener('gesturestart', (e) => { e.preventDefault(); lastScale = e.scale || 1; }, { passive: false, capture: true });
+    window.addEventListener('gesturechange', (e) => {
+      e.preventDefault();
+      const s = e.scale || 1;
+      const ratio = s / (lastScale || 1);
+      lastScale = s;
+      if (Math.abs(ratio - 1) < 0.0005) return;
+      const t = document.elementFromPoint(lastX, lastY) || document.querySelector('canvas') || document.body;
+      if (t) {
+        t.dispatchEvent(new WheelEvent('wheel', {
+          bubbles: true, cancelable: true, ctrlKey: true,
+          clientX: lastX, clientY: lastY, deltaY: -Math.log(ratio) * 180, deltaMode: 0
+        }));
+      }
+    }, { passive: false, capture: true });
+    window.addEventListener('gestureend', (e) => { e.preventDefault(); lastScale = 1; }, { passive: false, capture: true });
   })();`;
 }
 
@@ -573,6 +595,7 @@ struct Index {
             .domStorageAccess(true)
             .databaseAccess(true)
             .fileAccess(true)
+            .zoomAccess(false)
             .mixedMode(MixedMode.Compatible)
             .darkMode(WebDarkMode.Auto)
             .onControllerAttached(() => {

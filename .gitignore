@@ -25,8 +25,9 @@ appimagetool-*.AppImage
 # Rust build output
 /target/
 
-# Local OpenHarmony VM images
+# Local OpenHarmony VM images and SDK
 /ohos-vm/
+/ohos-sdk/
 
 # Package manager output
 node_modules/

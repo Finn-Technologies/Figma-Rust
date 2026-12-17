@@ -190,6 +190,43 @@ fn tab_init_script(is_home_tab: bool) -> String {
   window.addEventListener('popstate', reportTitle);
   window.addEventListener('hashchange', reportTitle);
 
+  // Prevent WebKit full-page pinch zoom; forward 2-finger pinch directly to Figma's canvas
+  let lastMouseX = window.innerWidth / 2;
+  let lastMouseY = window.innerHeight / 2;
+  window.addEventListener('pointermove', (e) => {{
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
+  }}, {{ passive: true, capture: true }});
+
+  let lastGestureScale = 1;
+  window.addEventListener('gesturestart', (e) => {{
+    e.preventDefault();
+    lastGestureScale = typeof e.scale === 'number' ? e.scale : 1;
+  }}, {{ passive: false, capture: true }});
+  window.addEventListener('gesturechange', (e) => {{
+    e.preventDefault();
+    const scale = typeof e.scale === 'number' && e.scale > 0 ? e.scale : 1;
+    const ratio = scale / (lastGestureScale || 1);
+    lastGestureScale = scale;
+    if (Math.abs(ratio - 1) < 0.0005) return;
+    const target = document.elementFromPoint(lastMouseX, lastMouseY) || document.querySelector('canvas') || document.body;
+    if (target) {{
+      target.dispatchEvent(new WheelEvent('wheel', {{
+        bubbles: true,
+        cancelable: true,
+        ctrlKey: true,
+        clientX: lastMouseX,
+        clientY: lastMouseY,
+        deltaY: -Math.log(ratio) * 180,
+        deltaMode: 0
+      }}));
+    }}
+  }}, {{ passive: false, capture: true }});
+  window.addEventListener('gestureend', (e) => {{
+    e.preventDefault();
+    lastGestureScale = 1;
+  }}, {{ passive: false, capture: true }});
+
   // Keyboard shortcuts
   window.addEventListener('keydown', (e) => {{
     if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 't') {{
@@ -237,6 +274,13 @@ struct FigmaTab {
 
 fn configure_webkit_performance(webview: &WebView) {
     let wk = webview.webview();
+    // Lock WebKit page zoom to 1.0 so 2-finger trackpad pinch never zooms Figma's outer UI
+    wk.set_zoom_level(1.0);
+    wk.connect_zoom_level_notify(|w| {
+        if (w.zoom_level() - 1.0).abs() > 0.001 {
+            w.set_zoom_level(1.0);
+        }
+    });
     if let Some(settings) = WebViewExt::settings(&wk) {
         settings.set_enable_webgl(true);
         settings.set_enable_smooth_scrolling(true);

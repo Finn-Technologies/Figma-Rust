@@ -36,14 +36,28 @@ if command -v ohrs >/dev/null 2>&1; then
   (cd "$ROOT_DIR/crates/figma-ohos" && ohrs build --release --arch "$ARCH" -- --features ohos-napi)
   cp "$ROOT_DIR/target/$RUST_TARGET/release/libfigma_ohos.so" "$OUT_DIR/libfigma_ohos.so"
 elif [[ -n "${OHOS_NDK_HOME:-}" ]]; then
-  echo "[build-ohos] Building with OHOS_NDK_HOME=$OHOS_NDK_HOME for $RUST_TARGET..."
-  LLVM_BIN="$OHOS_NDK_HOME/llvm/bin"
-  SYSROOT="$OHOS_NDK_HOME/sysroot"
+  # Support OHOS_NDK_HOME pointing either to `.../linux` (contains `native/`) or directly to `.../native`
+  if [[ -d "$OHOS_NDK_HOME/native/llvm" ]]; then
+    NATIVE_DIR="$OHOS_NDK_HOME/native"
+    SDK_ROOT="$OHOS_NDK_HOME"
+  else
+    NATIVE_DIR="$OHOS_NDK_HOME"
+    SDK_ROOT="$(dirname "$OHOS_NDK_HOME")"
+  fi
+  echo "[build-ohos] Building with NATIVE_DIR=$NATIVE_DIR for $RUST_TARGET..."
+  LLVM_BIN="$NATIVE_DIR/llvm/bin"
+  SYSROOT="$NATIVE_DIR/sysroot"
   LINKER_WRAPPER="$(mktemp)"
-  trap 'rm -f "$LINKER_WRAPPER"' EXIT
+  LD_WRAPPER="$(mktemp)"
+  trap 'rm -f "$LINKER_WRAPPER" "$LD_WRAPPER"' EXIT
+  cat > "$LD_WRAPPER" <<EOF
+#!/usr/bin/env bash
+exec "$LLVM_BIN/lld" -flavor gnu "\$@"
+EOF
+  chmod +x "$LD_WRAPPER"
   cat > "$LINKER_WRAPPER" <<EOF
 #!/usr/bin/env bash
-exec "$LLVM_BIN/clang" --target=$CLANG_TRIPLE --sysroot="$SYSROOT" -D__MUSL__ "\$@"
+exec "$LLVM_BIN/clang" --target=$CLANG_TRIPLE --sysroot="$SYSROOT" --ld-path="$LD_WRAPPER" -D__MUSL__ "\$@"
 EOF
   chmod +x "$LINKER_WRAPPER"
 
@@ -51,6 +65,7 @@ EOF
   TARGET_ENV="${TARGET_ENV//-/_}"
 
   env \
+    "OHOS_NDK_HOME=$SDK_ROOT" \
     "${TARGET_ENV}_LINKER=$LINKER_WRAPPER" \
     "CC_${RUST_TARGET//-/_}=$LLVM_BIN/clang" \
     "AR_${RUST_TARGET//-/_}=$LLVM_BIN/llvm-ar" \

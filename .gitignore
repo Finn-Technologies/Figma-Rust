@@ -28,7 +28,12 @@ appimagetool-*.AppImage
 # Local OpenHarmony VM images, SDK, and compiled native libs
 /ohos-vm/
 /ohos-sdk/
+/ohos/.hvigor/
+/ohos/build/
+/ohos/oh_modules/
+/ohos/entry/build/
 /ohos/entry/libs/
+/ohos/entry/oh_modules/
 
 # Package manager output
 node_modules/

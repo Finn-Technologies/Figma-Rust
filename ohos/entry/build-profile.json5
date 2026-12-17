@@ -5,6 +5,9 @@
       "runtimeOnly": {}
     },
     "nativeLib": {
+      "debugSymbol": {
+        "strip": false
+      },
       "filter": {
         "pickFirsts": [],
         "pickLasts": [],

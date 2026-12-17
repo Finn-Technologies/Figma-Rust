@@ -554,10 +554,44 @@ fn sync_shell_ui(
     let _ = shell_webview.evaluate_script(&js);
 }
 
-fn build_gtk_containers(window: &Window) -> (gtk::Box, gtk::Stack) {
+fn build_gtk_containers(window: &Window) -> (gtk::Box, gtk::Box, gtk::Stack) {
+    let gtk_win = window.gtk_window();
+    let provider = gtk::CssProvider::new();
+    let css = r#"
+        window, window.background {
+            background-color: transparent;
+        }
+        .finnos-frame {
+            margin: 14px 18px 22px 18px;
+            border-radius: 10px;
+            background-color: #1e1e1e;
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34), 0 2px 6px rgba(0, 0, 0, 0.18);
+        }
+        .finnos-frame.maximized {
+            margin: 0;
+            border-radius: 0;
+            border: none;
+            box-shadow: none;
+        }
+    "#;
+    let _ = provider.load_from_data(css.as_bytes());
+    if let Some(screen) = gtk::prelude::GtkWindowExt::screen(gtk_win) {
+        gtk::StyleContext::add_provider_for_screen(
+            &screen,
+            &provider,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
+
     let vbox = window
         .default_vbox()
         .expect("tao GTK window must provide default_vbox");
+
+    let frame_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    frame_box.style_context().add_class("finnos-frame");
+    frame_box.set_hexpand(true);
+    frame_box.set_vexpand(true);
 
     let tab_bar_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     tab_bar_box.set_size_request(-1, TAB_BAR_HEIGHT);
@@ -569,12 +603,14 @@ fn build_gtk_containers(window: &Window) -> (gtk::Box, gtk::Stack) {
     stack.set_hexpand(true);
     stack.set_vexpand(true);
 
-    vbox.pack_start(&tab_bar_box, false, true, 0);
-    vbox.pack_start(&stack, true, true, 0);
+    frame_box.pack_start(&tab_bar_box, false, true, 0);
+    frame_box.pack_start(&stack, true, true, 0);
+    vbox.pack_start(&frame_box, true, true, 0);
     tab_bar_box.show();
     stack.show();
+    frame_box.show();
 
-    (tab_bar_box, stack)
+    (frame_box, tab_bar_box, stack)
 }
 
 fn main() {
@@ -652,15 +688,16 @@ fn main() {
         }
     });
 
-    // Borderless window: tabs + window controls are integrated in the 38px top bar
+    // Borderless transparent window so GTK3 CSS renders a soft macOS-style drop shadow
     let window = WindowBuilder::new()
         .with_title("Figma")
         .with_decorations(false)
+        .with_transparent(true)
         .with_inner_size(LogicalSize::new(cfg.window_width, cfg.window_height))
         .build(&event_loop)
         .expect("failed to build main window");
 
-    let (tab_bar_box, content_stack) = build_gtk_containers(&window);
+    let (frame_box, tab_bar_box, content_stack) = build_gtk_containers(&window);
 
     let data_dir = dirs::data_local_dir()
         .unwrap_or_else(|| std::path::PathBuf::from("."))
@@ -758,6 +795,17 @@ fn main() {
 
         match event {
             Event::WindowEvent {
+                event: WindowEvent::Resized(_),
+                ..
+            } => {
+                let ctx = frame_box.style_context();
+                if window.is_maximized() {
+                    ctx.add_class("maximized");
+                } else {
+                    ctx.remove_class("maximized");
+                }
+            }
+            Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
@@ -784,7 +832,14 @@ fn main() {
                     window.set_minimized(true);
                 }
                 UserEvent::ToggleMaximizeWindow => {
-                    window.set_maximized(!window.is_maximized());
+                    let next = !window.is_maximized();
+                    window.set_maximized(next);
+                    let ctx = frame_box.style_context();
+                    if next {
+                        ctx.add_class("maximized");
+                    } else {
+                        ctx.remove_class("maximized");
+                    }
                 }
                 UserEvent::ShowAppMenu => {
                     show_native_app_menu(&proxy, &cfg, font_index.font_count());

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Figma
+Comment=Native Rust Figma Desktop client
+Exec=/usr/bin/figma %U
+Icon=figma
+Terminal=false
+Type=Application
+Categories=Graphics;2DGraphics;VectorGraphics;Development;
+MimeType=x-scheme-handler/figma;
+StartupWMClass=figma

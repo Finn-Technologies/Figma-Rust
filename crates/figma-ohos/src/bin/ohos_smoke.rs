@@ -34,7 +34,7 @@ fn mcp_post(body: &str) -> String {
 }
 
 fn main() {
-    println!("=== Figma-FinnOS OpenHarmony Full Integration Test Suite ===");
+    println!("=== Figma OpenHarmony Full Integration Test Suite ===");
     let rt = OhosRuntime::global();
 
     // Attach mock ArkWeb JS eval dispatcher to verify full async bridge round-trip
@@ -92,7 +92,7 @@ fn main() {
         "https://www.figma.com/design/abc/FinnOS".into(),
     );
     let health = http_text(3845, "GET /health HTTP/1.1\r\nHost: 127.0.0.1:3845\r\nConnection: close\r\n\r\n");
-    assert!(health.contains("FinnOS Design") && health.contains("figma-finnos-mcp"));
+    assert!(health.contains("FinnOS Design") && health.contains("figma-rust-mcp"));
     println!("[PASS 4/8] MCP /health tracks active tab metadata");
 
     // 5. MCP initialize + tools/list + write-tools toggle

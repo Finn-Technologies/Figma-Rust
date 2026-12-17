@@ -20,15 +20,15 @@ struct FigmaTray {
 
 impl Tray for FigmaTray {
     fn id(&self) -> String {
-        "figma-finnos".to_string()
+        "figma".to_string()
     }
 
     fn icon_name(&self) -> String {
-        "figma-finnos".to_string()
+        "figma".to_string()
     }
 
     fn title(&self) -> String {
-        "Figma — FinnOS".to_string()
+        "Figma".to_string()
     }
 
     fn tool_tip(&self) -> ksni::ToolTip {
@@ -38,9 +38,9 @@ impl Tray for FigmaTray {
             "RO"
         };
         ksni::ToolTip {
-            icon_name: "figma-finnos".to_string(),
+            icon_name: "figma".to_string(),
             icon_pixmap: Vec::new(),
-            title: "Figma — FinnOS".to_string(),
+            title: "Figma".to_string(),
             description: format!("MCP :{} ({}) • Local Fonts :44950", self.mcp_port, mode),
         }
     }

@@ -612,8 +612,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "figma-finnos"
-version = "0.1.0"
+name = "figma"
+version = "1.0.0"
 dependencies = [
  "base64",
  "dirs",
@@ -633,7 +633,7 @@ dependencies = [
 
 [[package]]
 name = "figma-fonts"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "axum",
  "dirs",
@@ -647,7 +647,7 @@ dependencies = [
 
 [[package]]
 name = "figma-mcp"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "axum",
  "base64",
@@ -663,7 +663,7 @@ dependencies = [
 
 [[package]]
 name = "figma-ohos"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "base64",
  "figma-fonts",

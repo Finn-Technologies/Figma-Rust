@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 pub const PROTOCOL_VERSION: &str = "2025-03-26";
-pub const SERVER_NAME: &str = "figma-finnos-mcp";
+pub const SERVER_NAME: &str = "figma-rust-mcp";
 pub const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Debug, Deserialize)]

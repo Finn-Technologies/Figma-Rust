@@ -1,0 +1,43 @@
+name: Build Linux RPMs
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-rpm-x86_64:
+    runs-on: ubuntu-latest
+    container:
+      image: registry.fedoraproject.org/fedora:44
+    steps:
+      - name: Install build dependencies
+        run: |
+          dnf install -y -q git gcc pkgconf-pkg-config gtk3-devel webkit2gtk4.1-devel libsoup3-devel rpm-build curl
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
+          echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+
+      - name: Build release binary
+        run: cargo build --release -p figma
+
+      - name: Build x86_64 RPM
+        run: |
+          mkdir -p /root/rpmbuild/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
+          cp target/release/figma /root/rpmbuild/SOURCES/figma
+          cp packaging/figma.desktop /root/rpmbuild/SOURCES/figma.desktop
+          cp assets/figma-icon.svg /root/rpmbuild/SOURCES/figma.svg
+          cp packaging/figma.spec /root/rpmbuild/SPECS/figma.spec
+          rpmbuild -bb /root/rpmbuild/SPECS/figma.spec
+          mkdir -p dist
+          cp /root/rpmbuild/RPMS/x86_64/figma-*.rpm dist/
+          ls -lh dist/
+
+      - name: Upload x86_64 RPM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: figma-rpm-x86_64
+          path: dist/figma-*.x86_64.rpm

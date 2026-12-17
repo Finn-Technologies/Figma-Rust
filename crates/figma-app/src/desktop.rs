@@ -14,26 +14,44 @@ pub fn ensure_desktop_integration() {
         return;
     };
 
+    // Remove legacy figma-finnos desktop entry if present so launcher doesn't show duplicates
+    let legacy_desktop = data_dir.join("applications/figma-finnos.desktop");
+    if legacy_desktop.exists() {
+        let _ = fs::remove_file(&legacy_desktop);
+    }
+
+    // If installed system-wide (e.g. via RPM), register the system figma.desktop handler and skip user duplicate
+    let system_desktop = PathBuf::from("/usr/share/applications/figma.desktop");
+    if system_desktop.exists() && exe_path.starts_with("/usr/") {
+        let _ = Command::new("xdg-mime")
+            .args(["default", "figma.desktop", "x-scheme-handler/figma"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        return;
+    }
+
     let icon_dir = data_dir.join("icons/hicolor/scalable/apps");
-    let icon_path = icon_dir.join("figma-finnos.svg");
+    let icon_path = icon_dir.join("figma.svg");
     if fs::create_dir_all(&icon_dir).is_ok() {
         let _ = fs::write(&icon_path, FIGMA_ICON_SVG);
     }
 
     let apps_dir = data_dir.join("applications");
-    let desktop_path = apps_dir.join("figma-finnos.desktop");
+    let desktop_path = apps_dir.join("figma.desktop");
     if fs::create_dir_all(&apps_dir).is_ok() {
         let desktop_content = format!(
             "[Desktop Entry]\n\
-             Name=Figma (FinnOS)\n\
-             Comment=Fast native Rust Figma Desktop client for Linux\n\
+             Name=Figma\n\
+             Comment=Native Rust Figma Desktop client\n\
              Exec=\"{}\" %U\n\
-             Icon=figma-finnos\n\
+             Icon=figma\n\
              Terminal=false\n\
              Type=Application\n\
              Categories=Graphics;2DGraphics;VectorGraphics;Development;\n\
              MimeType=x-scheme-handler/figma;\n\
-             StartupWMClass=figma-finnos\n",
+             StartupWMClass=figma\n",
             exe_path.display()
         );
         if let Err(err) = fs::write(&desktop_path, desktop_content) {
@@ -43,7 +61,7 @@ pub fn ensure_desktop_integration() {
         info!("Desktop entry updated at {}", desktop_path.display());
 
         let _ = Command::new("xdg-mime")
-            .args(["default", "figma-finnos.desktop", "x-scheme-handler/figma"])
+            .args(["default", "figma.desktop", "x-scheme-handler/figma"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -92,10 +110,10 @@ pub fn normalize_figma_url(raw: &str) -> Option<String> {
 
 pub fn ipc_socket_path() -> PathBuf {
     if let Some(runtime_dir) = dirs::runtime_dir() {
-        runtime_dir.join("figma-finnos.sock")
+        runtime_dir.join("figma.sock")
     } else {
         PathBuf::from(format!(
-            "/tmp/figma-finnos-{}.sock",
+            "/tmp/figma-{}.sock",
             std::env::var("USER").unwrap_or_else(|_| "user".into())
         ))
     }

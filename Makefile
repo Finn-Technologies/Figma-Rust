@@ -1,16 +1,16 @@
 .PHONY: build build-ohos run run-debug test check clean install-deps
 
 build:
-	cargo build --release -p figma-finnos
+	cargo build --release -p figma
 
 build-ohos:
 	./scripts/build-ohos.sh arm64
 
 run:
-	cargo run --release -p figma-finnos
+	cargo run --release -p figma
 
 run-debug:
-	RUST_LOG=debug cargo run -p figma-finnos
+	RUST_LOG=debug cargo run -p figma
 
 test:
 	cargo test -p figma-fonts -p figma-mcp -p figma-ohos

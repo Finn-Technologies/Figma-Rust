@@ -717,7 +717,7 @@ fn main() {
         .find_map(|arg| normalize_figma_url(&arg));
 
     if try_forward_to_existing_instance(initial_url.as_deref()) {
-        info!("Forwarded request to existing Figma-FinnOS instance");
+        info!("Forwarded request to existing Figma instance");
         return;
     }
 
@@ -792,7 +792,7 @@ fn main() {
 
     let data_dir = dirs::data_local_dir()
         .unwrap_or_else(|| std::path::PathBuf::from("."))
-        .join("figma-finnos")
+        .join("figma")
         .join("webview");
     let _ = std::fs::create_dir_all(&data_dir);
     let mut web_context = WebContext::new(Some(data_dir));

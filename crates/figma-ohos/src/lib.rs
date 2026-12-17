@@ -1,4 +1,4 @@
-//! OpenHarmony 6.1+ (OHOS) native Rust backend for Figma-FinnOS.
+//! OpenHarmony 6.1+ (OHOS) native Rust backend for Figma.
 //!
 //! Reuses `figma-fonts` (local font scanner + HTTP agent on :44950) and `figma-mcp`
 //! (Streamable HTTP + SSE MCP server on :3845) and bridges them to OpenHarmony's

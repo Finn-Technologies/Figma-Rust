@@ -4,7 +4,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import figmaOhos from 'libfigma_ohos.so';
 
 const DOMAIN = 0x0000;
-const TAG = 'FigmaFinnOS';
+const TAG = 'FigmaApp';
 
 export default class EntryAbility extends UIAbility {
   private mainWindow: window.Window | null = null;

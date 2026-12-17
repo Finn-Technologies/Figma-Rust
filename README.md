@@ -1,10 +1,10 @@
 <h1 align="center">
   <img src="assets/figma-icon.svg" alt="Figma" width="38" valign="middle" />
-  Figma — FinnOS
+  Figma
 </h1>
 
 <p align="center">
-  Fast, lightweight, native <b>Rust</b> Figma Desktop client for Linux (<code>aarch64</code> &amp; <code>x86_64</code>, Wayland &amp; X11)<br/>
+  Fast, lightweight, native <b>Rust</b> Figma Desktop client for Linux (<code>aarch64</code> &amp; <code>x86_64</code>, Wayland &amp; X11) and OpenHarmony 6.1+<br/>
   with an integrated official-style tab bar, default-browser OAuth login, built-in <b>Local Font Server</b>, and <b>MCP Server</b>.
 </p>
 
@@ -17,7 +17,20 @@
 - **Built-in Rust Local Font Agent (`127.0.0.1:44950`)** — Parallel, zero-full-read SFNT/TTF/OTF/TTC/OTC parser (`crates/figma-fonts`) using `fc-list` with recursive directory-walk fallback. Exposes `/figma/version`, `/figma/font-files`, and `/figma/font-file` (strictly restricted to scanned font paths) with Figma CORS + Private Network headers.
 - **Built-in Rust MCP Server (`127.0.0.1:3845/mcp`)** — Modeled on [arximus88/figma-linux-next](https://github.com/arximus88/figma-linux-next) (`crates/figma-mcp`). Supports Streamable HTTP (`POST /mcp`, MCP `2025-03-26`), legacy SSE (`GET /sse` + `POST /messages`), `/assets/{id}`, and `/health`.
   - **12 Tools**: `get_design_context`, `get_metadata`, `get_file_info`, `get_selection`, `get_screenshot`, `get_variable_defs`, `get_styles`, `download_assets`, `whoami`, `get_code_connect_map`, `add_code_connect_map`, and `use_figma` (atomic `commitUndo`/`triggerUndo` rollback on error).
-- **Native Linux System Tray & Single-Instance** — Pure-Rust StatusNotifierItem (`ksni`) for KDE Plasma, GNOME, Waybar, etc., plus automatic `~/.local/share/applications/figma-finnos.desktop` + `x-scheme-handler/figma` registration and Unix-socket single-instance forwarding.
+- **Native Linux System Tray & Single-Instance** — Pure-Rust StatusNotifierItem (`ksni`) for KDE Plasma, GNOME, Waybar, etc., plus automatic `figma.desktop` + `x-scheme-handler/figma` registration and Unix-socket single-instance forwarding.
+
+## Install
+
+Download the latest release from [GitHub Releases](https://github.com/Finn-Technologies/Figma-Rust/releases):
+
+- **Fedora / DNF (`aarch64` & `x86_64`)**:
+  ```bash
+  sudo dnf install ./figma-1.0.0-1.*.rpm
+  ```
+- **OpenHarmony 6.1+ (`arm64`)**:
+  ```bash
+  hdc install figma-1.0.0-arm64.hap
+  ```
 
 ## Prerequisites
 
@@ -53,8 +66,8 @@ make test
 
 Or directly:
 ```bash
-cargo build --release -p figma-finnos
-./target/release/figma-finnos
+cargo build --release -p figma
+./target/release/figma
 ```
 
 ## Keyboard Shortcuts
@@ -87,7 +100,7 @@ You can copy the endpoint URL or toggle `use_figma` write tools (`RW`/`RO`) anyt
 
 ## Configuration & Environment Variables
 
-Settings persist automatically in `~/.config/figma-finnos/config.json`, and WebView login/cache persists in `~/.local/share/figma-finnos/webview`.
+Settings persist automatically in `~/.config/figma/config.json`, and WebView login/cache persists in `~/.local/share/figma/webview`.
 
 | Variable | Description |
 | --- | --- |
@@ -98,7 +111,7 @@ Settings persist automatically in `~/.config/figma-finnos/config.json`, and WebV
 | `FIGMA_BUILTIN_FONT_AGENT_DISABLED=1` | Disable built-in font server on `:44950` |
 | `RUST_LOG` | Logging filter (e.g. `debug`, `info`) |
 
-## OpenHarmony 6.1+ (FinnOS / Stage-Model HAP)
+## OpenHarmony 6.1+ (Stage-Model HAP)
 
 The same Rust `figma-fonts` and `figma-mcp` engines power the **OpenHarmony 6.1+** port:
 

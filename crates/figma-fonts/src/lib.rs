@@ -95,6 +95,33 @@ impl FontIndex {
             .collect()
     }
 
+    /// Returns the desktop font map with `user_installed: true` and `modified_at`.
+    /// Uses the warmed cache if non-empty; otherwise refreshes first.
+    pub fn get_desktop_fonts_map(&self) -> HashMap<String, Vec<AgentFontFace>> {
+        let needs_init = self.state.read().unwrap().fonts.is_empty();
+        if needs_init {
+            self.refresh();
+        }
+        let guard = self.state.read().unwrap();
+        let mut out = HashMap::with_capacity(guard.fonts.len());
+        for (p, faces) in &guard.fonts {
+            if faces.is_empty() {
+                continue;
+            }
+            let modified_at = guard.mtimes.get(p).copied().unwrap_or(0) / 1000;
+            let items: Vec<AgentFontFace> = faces
+                .iter()
+                .map(|f| AgentFontFace {
+                    face: f.clone(),
+                    modified_at,
+                    user_installed: true,
+                })
+                .collect();
+            out.insert(p.to_string_lossy().into_owned(), items);
+        }
+        out
+    }
+
     pub fn get_font_files_payload(&self) -> FontFilesPayload {
         self.refresh();
         let guard = self.state.read().unwrap();

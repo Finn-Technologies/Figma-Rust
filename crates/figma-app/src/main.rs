@@ -3,6 +3,7 @@ mod config;
 mod desktop;
 mod tray;
 
+use base64::Engine;
 use bridge::{UserEvent, WryBridge};
 use config::AppConfig;
 use desktop::{
@@ -61,7 +62,32 @@ fn tab_init_script(is_home_tab: bool) -> String {
     }}
   }}
 
-  // Expose Figma Desktop API so Figma uses native default-browser login & file tab opening
+  // Pending promises for window.__figmaDesktop.promiseMessage -> Rust IPC
+  const pendingDesktop = new Map();
+  let nextDesktopCallId = 1;
+  window.__finnosResolveDesktop = function(callId, value) {{
+    const entry = pendingDesktop.get(callId);
+    if (!entry) return;
+    pendingDesktop.delete(callId);
+    entry.resolve(value);
+  }};
+  window.__finnosResolveDesktopBytes = function(callId, b64) {{
+    const entry = pendingDesktop.get(callId);
+    if (!entry) return;
+    pendingDesktop.delete(callId);
+    if (!b64) {{ entry.resolve(null); return; }}
+    try {{
+      const bin = atob(b64);
+      const len = bin.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+      entry.resolve(bytes.buffer);
+    }} catch (e) {{
+      entry.resolve(null);
+    }}
+  }};
+
+  // Expose Figma Desktop API so Figma uses native default-browser login, local fonts & file tab opening
   if (!window.__figmaDesktop) {{
     window.__figmaContent = false;
     window.__figmaDesktop = {{
@@ -96,13 +122,23 @@ fn tab_init_script(is_home_tab: bool) -> String {
       registerCallback: function(_name, _args, _cb) {{
         return function() {{}};
       }},
-      promiseMessage: function(name, _args) {{
+      promiseMessage: function(name, args) {{
         if (name === 'isSystemDarkMode') return Promise.resolve(true);
-        if (name === 'getFonts') {{
-          return fetch('http://127.0.0.1:44950/figma/font-files')
-            .then(r => r.json())
-            .then(d => d.fontFiles || {{}})
-            .catch(() => ({{}}));
+        if (name === 'getFonts' || name === 'getModifiedFonts' || name === 'getFontsModifiedAt') {{
+          return new Promise((resolve, reject) => {{
+            const callId = nextDesktopCallId++;
+            pendingDesktop.set(callId, {{ resolve, reject }});
+            post({{ type: 'desktop_get_fonts', callId }});
+          }});
+        }}
+        if (name === 'getFontFile') {{
+          const path = args && typeof args.path === 'string' ? args.path : '';
+          if (!path) return Promise.resolve(null);
+          return new Promise((resolve, reject) => {{
+            const callId = nextDesktopCallId++;
+            pendingDesktop.set(callId, {{ resolve, reject }});
+            post({{ type: 'desktop_get_font_file', callId, path }});
+          }});
         }}
         return Promise.resolve(null);
       }},
@@ -354,6 +390,26 @@ fn create_figma_tab(
                 Some("open_external") => {
                     if let Some(url) = msg.get("url").and_then(|v| v.as_str()) {
                         let _ = ipc_proxy.send_event(UserEvent::OpenExternal(url.to_string()));
+                    }
+                }
+                Some("desktop_get_fonts") => {
+                    if let Some(call_id) = msg.get("callId").and_then(|v| v.as_u64()) {
+                        let _ = ipc_proxy.send_event(UserEvent::DesktopGetFonts {
+                            tab_id: ipc_tab_id.clone(),
+                            call_id,
+                        });
+                    }
+                }
+                Some("desktop_get_font_file") => {
+                    if let (Some(call_id), Some(path)) = (
+                        msg.get("callId").and_then(|v| v.as_u64()),
+                        msg.get("path").and_then(|v| v.as_str()),
+                    ) {
+                        let _ = ipc_proxy.send_event(UserEvent::DesktopGetFontFile {
+                            tab_id: ipc_tab_id.clone(),
+                            call_id,
+                            path: path.to_string(),
+                        });
                     }
                 }
                 _ => {}
@@ -943,6 +999,88 @@ fn main() {
                                 });
                             }
                         }
+                    }
+                }
+                UserEvent::DesktopGetFonts { tab_id, call_id } => {
+                    let idx_bg = font_index.clone();
+                    let p_bg = proxy.clone();
+                    rt.spawn(async move {
+                        let json = tokio::task::spawn_blocking(move || {
+                            let map = idx_bg.get_desktop_fonts_map();
+                            serde_json::to_string(&map).unwrap_or_else(|_| "{}".to_string())
+                        })
+                        .await
+                        .unwrap_or_else(|_| "{}".to_string());
+                        let _ = p_bg.send_event(UserEvent::DesktopFontResult {
+                            tab_id,
+                            call_id,
+                            json,
+                        });
+                    });
+                }
+                UserEvent::DesktopFontResult {
+                    tab_id,
+                    call_id,
+                    json,
+                } => {
+                    if let Some(tab) = tabs.iter().find(|t| t.id == tab_id) {
+                        let js = format!(
+                            "if (window.__finnosResolveDesktop) window.__finnosResolveDesktop({}, {});",
+                            call_id, json
+                        );
+                        let _ = tab.webview.evaluate_script(&js);
+                    }
+                }
+                UserEvent::DesktopGetFontFile {
+                    tab_id,
+                    call_id,
+                    path,
+                } => {
+                    let idx_bg = font_index.clone();
+                    let p_bg = proxy.clone();
+                    rt.spawn(async move {
+                        let path_buf = std::path::PathBuf::from(&path);
+                        let allowed = tokio::task::spawn_blocking(move || {
+                            if !idx_bg.has_known_font_file(&path_buf) {
+                                idx_bg.refresh();
+                            }
+                            idx_bg.has_known_font_file(&path_buf)
+                        })
+                        .await
+                        .unwrap_or(false);
+
+                        let base64 = if allowed {
+                            tokio::fs::read(&path)
+                                .await
+                                .ok()
+                                .map(|b| base64::engine::general_purpose::STANDARD.encode(b))
+                        } else {
+                            warn!("Refused getFontFile for unknown path: {}", path);
+                            None
+                        };
+
+                        let _ = p_bg.send_event(UserEvent::DesktopFontFileResult {
+                            tab_id,
+                            call_id,
+                            base64,
+                        });
+                    });
+                }
+                UserEvent::DesktopFontFileResult {
+                    tab_id,
+                    call_id,
+                    base64,
+                } => {
+                    if let Some(tab) = tabs.iter().find(|t| t.id == tab_id) {
+                        let arg = match base64 {
+                            Some(b64) => format!("\"{}\"", b64),
+                            None => "null".to_string(),
+                        };
+                        let js = format!(
+                            "if (window.__finnosResolveDesktopBytes) window.__finnosResolveDesktopBytes({}, {});",
+                            call_id, arg
+                        );
+                        let _ = tab.webview.evaluate_script(&js);
                     }
                 }
                 UserEvent::McpEval { call_id, script } => {
